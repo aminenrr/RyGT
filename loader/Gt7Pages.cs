@@ -262,6 +262,19 @@ namespace RyGT
             };
             pro.Controls.Add(new SettingRow("RCAS sharpening", proRcas));
             pro.Controls.Add(Hint("Sharpens the PS4 Pro picture after it is scaled to the window (RYGT_PRO_RCAS). Off or 0.00 to 1.00, 0.30 by default. Applies at the next game start."));
+            var proAaKeys = new[] { "off", "ewa", "smaa", "smaa_ewa" };
+            var proAa = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 320, FlatStyle = FlatStyle.Flat };
+            proAa.Items.AddRange(new object[] { "Off (Lanczos3)", "2D EWA Jinc2", "SMAA 1x (Lanczos3)", "SMAA 1x + 2D EWA Jinc2" });
+            string savedProAa = ReadStringSetting("GPU", "pro_aa", "");
+            if (string.IsNullOrEmpty(savedProAa) && ReadSetting("GPU", "pro_downscale_ewa", false)) savedProAa = "ewa";
+            proAa.SelectedIndex = Math.Max(0, Array.IndexOf(proAaKeys, savedProAa));
+            proAa.SelectedIndexChanged += delegate
+            {
+                try { WriteSetting("GPU", "pro_aa", proAaKeys[Math.Max(0, proAa.SelectedIndex)]); }
+                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+            };
+            pro.Controls.Add(new SettingRow("Anti-aliasing", proAa));
+            pro.Controls.Add(Hint("Anti-aliasing and downscale filter for PS4 Pro 4K/1800p output (RYGT_SMAA, RYGT_PRO_DOWNSCALE_EWA). SMAA 1x smooths car and track-line jaggies before RCAS without blurring textures. Applies at the next game start."));
             // Checked on an NVIDIA RTX 4070 only, where the game alone used about 5 GB of video memory in a race with
             // everything on. With the checkerboard a race can drop below 30 fps. Without the checkerboard, the boxes
             // run in the PS4 mode, except all five together: that is the PS4 Pro 1080p TV mode.
@@ -1580,6 +1593,26 @@ namespace RyGT
                 string rcasSetting = GpuSetting(root, "pro_rcas") as string ?? "0.30";
                 int rcasStep = ProRcasStep(rcasSetting);
                 start.EnvironmentVariables["RYGT_PRO_RCAS"] = rcasStep == 0 ? "0" : ProRcasText(rcasStep);
+            }
+            string proAaSetting = GpuSetting(root, "pro_aa") as string ?? "";
+            if (string.IsNullOrEmpty(proAaSetting))
+            {
+                object legacyEwa = GpuSetting(root, "pro_downscale_ewa");
+                if (legacyEwa is bool && (bool)legacyEwa) proAaSetting = "ewa";
+            }
+            if (string.IsNullOrEmpty(start.EnvironmentVariables["RYGT_PRO_DOWNSCALE_EWA"]))
+            {
+                if (proAaSetting == "ewa" || proAaSetting == "smaa_ewa")
+                    start.EnvironmentVariables["RYGT_PRO_DOWNSCALE_EWA"] = "1";
+                else
+                    start.EnvironmentVariables.Remove("RYGT_PRO_DOWNSCALE_EWA");
+            }
+            if (string.IsNullOrEmpty(start.EnvironmentVariables["RYGT_SMAA"]))
+            {
+                if (proAaSetting == "smaa" || proAaSetting == "smaa_ewa")
+                    start.EnvironmentVariables["RYGT_SMAA"] = "1";
+                else
+                    start.EnvironmentVariables.Remove("RYGT_SMAA");
             }
             object splashHold = GpuSetting(root, "splash_hold_prewarm");
             if (splashHold is bool && !(bool)splashHold && string.IsNullOrEmpty(start.EnvironmentVariables["RYGT_SPLASH_HOLD_PREWARM"]))

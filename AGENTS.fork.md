@@ -62,11 +62,9 @@ nothing above is rewritten. Everything above section 6 is a summary view generat
 - Do not run clang-format on whole shadGT files.
 
 
-## Current Status (as of Round 34-B, 2026-11-28)
+## Current Status (as of Round 36, 2026-11-30)
 
-**Repo state:** shadGT branch pr-tests at `e06f38cf` (Round 34-B). RyGT at `77d936f` (Round 29;
-no RyGT-side code change since, only this doc). Local builds only since Round 23 (E:\Projects\RyGT);
-nothing has been pushed to GitHub since Round 21. **Round 35 is the first push since then.**
+**Repo state:** shadGT branch pr-tests at `19c38b35` (Round 36). RyGT branch pr-tests updated with the launcher Anti-aliasing dropdown (`loader/Gt7Pages.cs`) and this doc.
 
 **Performance, start/finish straight, heavy load (about 2800 draws / 64 lists a frame):**
 
@@ -75,7 +73,8 @@ nothing has been pushed to GitHub since Round 21. **Round 35 is the first push s
 | Round 31 baseline | 18.71 ms | 13.50 ms | 45.40 | 54.00 |
 | Round 32 (+R32-A bind batch) | 17.39 ms | 13.38 ms | 47.30 | 54.66 |
 | Round 33-A (promoted + 3 more switches) | 16.67 ms | 13.48 ms | 47.57 | 54.93 |
-| Round 34-B (RYGT_BARRIER_STAMP_CHECK=1) | 16.42 ms | 13.64 ms | 49.90 | 54.97 |
+| Round 34-B / Round 35 (`RYGT_BARRIER_STAMP_CHECK=1`) | 16.42 ms | 13.64 ms | 49.90 | 54.97 |
+| Round 36 (`PERF-SGT-245/247`, `FIX-SGT-148`, `FIX-GT7-201`, EWA/SMAA) | 16.2 ms | 13.52 ms | 50.65 | 52.15 (all-race mean, up to 59.70) |
 
 Total CPU-side gain R31 to R34-B: about 2.3 ms off the heavy-straight recorder time, with VRAM,
 hitch, and crash counts unchanged (clean) at every step. GPU time has stayed flat near 13.5 ms; the
@@ -140,11 +139,18 @@ unchanged from when they were introduced (see the Round Log) unless listed here.
 | RYGT_STACK_GAP_MEMO | on (=0 off) | Caches CPU-stack-free address gaps per thread (blocking fallback on a busy lock). | Upstream PR #155-228, ported + promoted R33/R34-A |
 | RYGT_DEPTH_TWIN_HINT | on (=0 off) | Skips the depth/colour partner lookup unless a same-size opposite-kind image was seen at that address. Fixed for the Alsace FIX-212 shadow-band hazard (tracks every image creation, not only render targets). | Upstream PR #155-216, ported fixed + promoted R33/R34-A |
 | RYGT_NOTE_WRITES_STAMP | on (=0 off) | Per-stream epoch stamps replace linear scans when recording what a draw wrote/read/attached. | R33-A, promoted R34-A |
-| RYGT_BARRIER_STAMP_CHECK | off (=1 on) -- recommended ON for R35 | Uses the stamps above for O(1) barrier-need checks (NeedsBarrierFor, targets_in) instead of linear scans. Needs RYGT_NOTE_WRITES_STAMP on. | R34-B |
-| RYGT_PREPARE_NON_TESS | off (=1 on) -- keep off | Bypasses a tessellation-pipeline-build guard for non-tessellated draws; v2 (R34-B) adds mirror-binding for prepared reads. Definitively ruled out (region-growth bug trigger, VRAM over budget, hitches). | R31; v2 R34-B |
+| RYGT_BARRIER_STAMP_CHECK | on (=0 off) | Uses the stamps above for O(1) barrier-need checks (NeedsBarrierFor, targets_in) instead of linear scans. Needs RYGT_NOTE_WRITES_STAMP on. | R34-B, promoted R35 |
+| RYGT_PREPARE_NON_TESS | off (=1 on), keep off | Bypasses a tessellation-pipeline-build guard for non-tessellated draws; v2 (R34-B) adds mirror-binding for prepared reads. Definitively ruled out (region-growth bug trigger, VRAM over budget, hitches). | R31; v2 R34-B |
 | RYGT_SPLASH_WARM_TOP | 6144 | How many most-used launcher-built pipelines stay warm for race start. | R29 (4096) -> R32 (6144) |
-| SHADGT_NATIVE_FENCE_BATCH_MS | 2 (code default); the owner's ini overrides to 0.5, a net win since R27 | Interval over which native-mode fence submissions are batched. | R27 finding; recommend promoting the GT7 default to 0.5 for R35 so no ini override is needed |
+| SHADGT_NATIVE_FENCE_BATCH_MS | 0.5 in GT7 | Interval over which native-mode fence submissions are batched. | R27 finding, promoted R35 |
 | RYGT_BINDFAST2_LOG | off (=1 on) | Diagnostic 10 s counters for the R32-A/R33-A switches above (no hot-path cost when off: Round 33-A moved the counters to thread-local, only touched when this is on). | R33 |
+| RYGT_PREWARM_INCREMENTAL | on (=0 off) | Skips pipelines already in `prewarm.built` for the same renderer/driver during `RYGT_PREWARM_ONLY` launcher passes (`160.0 s -> 0.4 s`). | R35.1 |
+| RYGT_PRO_DOWNSCALE_LINEAR | on (=0 off) | Decodes `A2R10G10B10Srgb` to linear light before Lanczos/EWA downscaling and re-encodes sRGB on exit. | R35.2 |
+| RYGT_PRO_DOWNSCALE_EWA | off (=1 on) | Single-pass 2D EWA Jinc2 radial downscaler (saves ~126 MiB intermediate VRAM vs separable Lanczos3). Selectable in launcher AA dropdown. | R36 |
+| RYGT_SMAA | off (=1 on) | 3-pass SMAA 1x (color edge detect, MIT `iryoku/smaa` AreaTex/SearchTex blend weights, neighborhood blend) at 1440p output before RCAS. Selectable in launcher AA dropdown. | R36 |
+| SHADGT_GUEST_SYNC_BARRIERS | on in GT7 (=0 off) | Port of upstream `PERF-SGT-245`: skips unnecessary barriers between unordered same-queue compute dispatches. | R36 |
+| SHADGT_COMPUTE_PREFIX_SNAPSHOT | on in GT7 (=0 off) | Port of upstream `PERF-SGT-247`: snapshots unwritten 4 KB compute constant prefixes into VRAM upload memory. | R36 |
+| SHADGT_GT7_JOB_XMM_COPY | on in GT7 (=0 off) | Port of upstream `FIX-GT7-201`: patches GT7's 4 frame-job YMM copy sites to XMM moves (Windows 11 AVX/XSTATE fix). | R36 |
 
 
 ## Round History (one line per round; full detail in the Round Log and Fix Log)
@@ -185,7 +191,9 @@ unchanged from when they were introduced (see the Round Log) unless listed here.
 | R33-A | 2026-11-28 | 69001b18 | Promoted R30+R32-A (7 switches) to default ON; removed hot-path atomics; ported 3 more upstream commits (213/228/216-fixed) + NoteWrites stamp dedupe. |
 | R34-A | 2026-11-28 | cb6f04b2 | Promoted the 4 new R33-A switches; closed a 4-site stamp-dedupe gap; added Diagnostics sub-scopes that found the real cost centers (EncodePhase, BindBuffers, BindTextures). |
 | R34-B | 2026-11-28 | e06f38cf | RYGT_BARRIER_STAMP_CHECK (O(1) barrier checks): clean win, -0.25 ms, -10 CPU points. RYGT_PREPARE_NON_TESS v2 (mirror-binding): GPU regression fixed, but still triggers the region-growth bug; definitively ruled out. |
-| R35 | 2026-11-28 | (pending) | Release & cleanup round: promote RYGT_BARRIER_STAMP_CHECK, minimal-logging audit, ini cleanup, this doc rewrite, first GitHub push since R21. |
+| R35 | 2026-11-28 | 3cc46ed5 / 87d680f | Release & cleanup round: promoted RYGT_BARRIER_STAMP_CHECK and 0.5 ms fence batch, quieted 12 pure-log PRT-* switches, pushed & released `r35-gt7`. |
+| R35.1 | 2026-11-28 | da237761 | Incremental launcher prewarm (`RYGT_PREWARM_INCREMENTAL`: 160.0 s -> 0.4 s warm pass), sampled slow pipeline warnings, quieted second PRT-TESSWAIT site. |
+| R36 | 2026-11-30 | 19c38b35 | Linear Lanczos3 (`RYGT_PRO_DOWNSCALE_LINEAR`), single-pass 2D EWA Jinc2 (`RYGT_PRO_DOWNSCALE_EWA`), 3-pass SMAA 1x (`RYGT_SMAA`) + launcher AA dropdown (`GPU.pro_aa`), 4 upstream ports (`PERF-SGT-245`, `PERF-SGT-247`, `FIX-SGT-148`, `FIX-GT7-201`), `PRT-ROBUST:` log ordering fix, Release `RYGT_GPU_CHECKPOINTS=1` unlock. Verified 0 crashes (14+ min racing), 50.65 heavy FPS (+0.75 over R35), -181 MB peak VRAM. |
 
 
 ## Known Risks
@@ -1286,3 +1294,6 @@ Not ported: rygt7 10d6502 "Verbose logs" toggle, c47d3b4 HD UI and all DLSS / HD
 | 2026-11-28 | shadGT | cb6f04b2 | Round 34-A: promote the 4 R33-A switches to default ON; close 4-site `NoteWrites` stamp-dedupe gap (`SyncDepthTwin` free-list upload, remembered-fill upload, compute composition write, `FindDisplay` crop); add 6 Diagnostics-only `OrderedTiming` sub-scopes (`BindBuffers`, `BindTextures`, `BindSamplers`, `BindVertexIndex` x2, `BindUserData`, `SyncDepthTwin`) | 4 promoted ON | local build (not pushed) | Diagnostics run (431.0 s, 0 crashes): `VkCommands`/`Binder` are spin-waiting (0 ring waits, 0 inline binds), 100% of the ceiling is `GpuRecorder`; full cost breakdown table produced (EncodePhase, BindBuffers, BindTextures lead) |
 | 2026-11-28 | shadGT | e06f38cf | Round 34-B: `RYGT_BARRIER_STAMP_CHECK` (O(1) `NeedsBarrierFor`/`targets_in` via the R33-A/34-A stamps, needs `RYGT_NOTE_WRITES_STAMP` on); `RYGT_PREPARE_NON_TESS` v2 mirror-binding (binds an existing VRAM mirror in `PrepareBuffers`, refreshed in `CommitPrepared` after regions) | both off (new) | local build (not pushed) | `run 1-B` (barrier stamp only): 49.90 heavy fps, 16.42 ms normalized (-0.25 ms), CPU -10 points, 0 crashes/rebuilds. `run 2-B` (+ PREPARE v2): still 16x region rebuild to 1012 MB, VRAM peak 8930 MB transient, 36 hitches >= 100 ms, GPU +2.9 ms. **Promote barrier-stamp-check; keep PREPARE off for good** |
 | 2026-11-28 | shadGT | 3cc46ed5 | Round 35 release cleanup: promote `RYGT_BARRIER_STAMP_CHECK` default ON and `SHADGT_NATIVE_FENCE_BATCH_MS` default `0.5` in GT7; quiet 12 pure-log `PRT-*` switches to default OFF (`=1` opts in) | GT7 on (12 logs off) | local | 1-lap race clean (zero INI overrides): 5.65 us/draw heavy, 73.0/71.5/70.5% CPU, 0 crashes, 11/12 logs quieted |
+| 2026-11-28 | shadGT | da237761 | Round 35.1 PRT-SPLASHSKIP: incremental `RYGT_PREWARM_ONLY` via `prewarm.built` (`RYGT_PREWARM_INCREMENTAL`), sample slow pipeline warnings, quiet second PRT-TESSWAIT site | GT7 on | local | PASS: warm launcher prewarm pass dropped from 160.0 s to 0.4 s |
+| 2026-11-30 | shadGT | 19c38b35 | Round 36: linear-light Lanczos3 (`RYGT_PRO_DOWNSCALE_LINEAR`, default ON), single-pass 2D EWA Jinc2 (`RYGT_PRO_DOWNSCALE_EWA`, default OFF, saves ~126 MiB intermediate VRAM), 3-pass SMAA 1x (`RYGT_SMAA`, default OFF, MIT `iryoku/smaa` AreaTex/SearchTex, 1440p pre-RCAS), Release `RYGT_GPU_CHECKPOINTS=1` unlock, `PRT-ROBUST:` log ordering fix, temporary diag hooks (`RYGT_FS_334A6C6_GUARD`, `RYGT_FS_IMG7_LOG`, default OFF), plus 4 upstream ports (`PERF-SGT-245` `SHADGT_GUEST_SYNC_BARRIERS`, `PERF-SGT-247` `SHADGT_COMPUTE_PREFIX_SNAPSHOT`, `FIX-SGT-148`, `FIX-GT7-201` `SHADGT_GT7_JOB_XMM_COPY`) | LINEAR + 4 ports GT7 on; EWA + SMAA + diag off | local | PASS 2026-11-30: 14+ min racing, 0 crashes, 50.65 heavy FPS (+0.75 vs R35), GPU 13.52 ms, peak VRAM 6903 MB (-181 MB vs R35.4), `PRT-ROBUST:` verified all 3 robustness features ON, SMAA 1x approved by owner |
+| 2026-11-30 | RyGT | see log | Round 36 launcher (`loader/Gt7Pages.cs`): Anti-aliasing dropdown (`GPU.pro_aa`) under PS4 Pro mode: Off (Lanczos3), 2D EWA Jinc2, SMAA 1x (Lanczos3), SMAA 1x + 2D EWA Jinc2 | Off (Lanczos3) | local | PASS 2026-11-30: deployed and verified by owner |
